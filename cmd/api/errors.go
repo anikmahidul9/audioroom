@@ -15,7 +15,12 @@ func (app *application) badRequestResponse(w http.ResponseWriter, r *http.Reques
 	writeJsonError(w, http.StatusBadRequest, err.Error())
 }
 
+func (app *application) conflictResponse(w http.ResponseWriter, r *http.Request, err error) {
+	log.Printf("Conflict: %s path: %s error: %s", r.Method, r.URL.Path, err)
+	writeJsonError(w, http.StatusConflict, err.Error())
+}
+
 func (app *application) notFoundResponse(w http.ResponseWriter, r *http.Request, err error) {
-	log.Printf("Not found: %s path: %s error:%s", r.Method, r.URL.Path,err)
+	log.Printf("Not found: %s path: %s error:%s", r.Method, r.URL.Path, err)
 	writeJsonError(w, http.StatusNotFound, "the requested resource could not be found")
 }

@@ -11,6 +11,9 @@ type Storage struct {
 	Users interface {
 		Create(ctx context.Context, user *User) error
 		GetByEmail(ctx context.Context, email string) (*User, error)
+		GetByID(ctx context.Context, id uuid.UUID) (*User, error)
+		GetByUsername(ctx context.Context, username string) (*User, error)
+		UpdateProfile(ctx context.Context, id uuid.UUID, name, username, avatarURL, bio *string) (*User, error)
 	}
 	Events interface {
 		Create(ctx context.Context, e *Event) (*Event, error)
@@ -28,12 +31,17 @@ type Storage struct {
 		MuteAllSpeakers(ctx context.Context, eventID uuid.UUID) error
 		UnmuteAllSpeakers(ctx context.Context, eventID uuid.UUID) error
 	}
+	Messages interface {
+		Create(ctx context.Context, eventID, userID uuid.UUID, body string) (*ChatMessage, error)
+		List(ctx context.Context, eventID uuid.UUID, before *uuid.UUID, limit int) ([]*ChatMessage, error)
+	}
 }
 
 func NewPostgresStorage(db *sql.DB) Storage {
 	return Storage{
-		Users:   &UserStore{db},
-		Events:  &EventStore{db},
-		Members: &EventMemberStore{db},
+		Users:    &UserStore{db},
+		Events:   &EventStore{db},
+		Members:  &EventMemberStore{db},
+		Messages: &MessageStore{db},
 	}
 }

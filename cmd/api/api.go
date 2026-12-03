@@ -8,11 +8,13 @@ import (
 	"github.com/anikmahidul9/voiceroom/internal/store"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors" // <-- ১. CORS প্যাকেজ ইমপোর্ট করুন
 )
 
 type application struct {
 	config config
 	store  store.Storage
+	chat   *chatHub
 }
 
 type dbConfig struct {
@@ -34,24 +36,30 @@ func (app *application) mount() *chi.Mux {
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(time.Second * 60))
 
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins:   []string{"http://localhost:3000", "http://127.0.0.1:3000"},
+		AllowedMethods:   []string{"Accept", "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
+		ExposedHeaders:   []string{"Link"},
+		AllowCredentials: true,
+		MaxAge:           300,
+	}))
+
 	r.Route("/v1", func(r chi.Router) {
-		// ==========================================
-		// 1. PUBLIC ROUTES (Auth ছাড়া অ্যাক্সেস করা যাবে)
-		// ==========================================
+
 		r.Get("/health", app.healthCheckHandler)
-		r.Post("/auth/register", app.registerHandler) // Auth রাউট
-		r.Post("/auth/login", app.loginHandler)       // Auth রাউট
-
-		// ==========================================
-		// 2. PROTECTED ROUTES (Auth Required)
-		// ==========================================
+		r.Get("/avatars", app.listAvatarsHandler)
+		// Browser WebSockets cannot set headers, so this route validates the
+		// JWT from the query string inside the handler instead of the group.
+		r.Get("/events/{id}/messages/ws", app.eventChatWSHandler)
+		r.Post("/auth/register", app.registerHandler)
+		r.Post("/auth/login", app.loginHandler)
 		r.Group(func(r chi.Router) {
-			r.Use(app.authMiddleware) // <-- Auth মিডলওয়্যার এখানে যোগ হলো
+			r.Use(app.authMiddleware)
 
-			r.Get("/me", func(w http.ResponseWriter, r *http.Request) {
-				userID := r.Context().Value("userID").(string)
-				app.jsonResponse(w, http.StatusOK, map[string]string{"userID": userID})
-			})
+			r.Get("/me", app.meHandler)
+			r.Patch("/me", app.updateProfileHandler)
+			r.Get("/users/{username}", app.getUserProfileHandler)
 
 			r.Route("/events", func(r chi.Router) {
 				r.Post("/", app.createEventHandler)
@@ -67,6 +75,9 @@ func (app *application) mount() *chi.Mux {
 					r.Get("/members", app.listMembersHandler)
 					r.Patch("/members/{userID}/role", app.updateMemberRoleHandler)
 
+					r.Get("/messages", app.eventChatMessagesHandler)
+					r.Post("/messages", app.sendChatMessageHandler)
+
 					r.Post("/mute-all", app.muteAllSpeakersHandler)
 					r.Post("/unmute-all", app.unmuteAllSpeakersHandler)
 					r.Post("/members/{userID}/mute", app.forceMuteHandler)
@@ -78,6 +89,7 @@ func (app *application) mount() *chi.Mux {
 
 	return r
 }
+
 func (app *application) run(mux *chi.Mux) error {
 	srv := &http.Server{
 		Addr:         app.config.addr,

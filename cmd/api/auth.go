@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ type registerInput struct {
 	Name     string `json:"name"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	Username string `json:"username"`
 }
 
 type loginInput struct {
@@ -30,6 +32,25 @@ func (app *application) registerHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if input.Name == "" {
+		app.badRequestResponse(w, r, fmt.Errorf("name is required"))
+		return
+	}
+	if input.Email == "" {
+		app.badRequestResponse(w, r, fmt.Errorf("email is required"))
+		return
+	}
+	if len(input.Password) < 8 {
+		app.badRequestResponse(w, r, fmt.Errorf("password must be at least 8 characters"))
+		return
+	}
+
+	username, err := app.resolveUsername(r.Context(), input.Username, input.Email, input.Name)
+	if err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
 	// পাসওয়ার্ড হ্যাশ
 	hash, _ := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
 
@@ -37,14 +58,22 @@ func (app *application) registerHandler(w http.ResponseWriter, r *http.Request) 
 		Name:         input.Name,
 		Email:        input.Email,
 		PasswordHash: string(hash),
+		Username:     username,
 	}
 
 	if err := app.store.Users.Create(r.Context(), user); err != nil {
-		app.badRequestResponse(w, r, fmt.Errorf("could not create user"))
+		switch {
+		case errors.Is(err, store.ErrUsernameTaken):
+			app.conflictResponse(w, r, fmt.Errorf("that username is already taken"))
+		case errors.Is(err, store.ErrEmailTaken):
+			app.conflictResponse(w, r, fmt.Errorf("an account with that email already exists"))
+		default:
+			app.badRequestResponse(w, r, fmt.Errorf("could not create user"))
+		}
 		return
 	}
 
-	app.jsonResponse(w, http.StatusCreated, map[string]string{"message": "user registered"})
+	app.jsonResponse(w, http.StatusCreated, toProfile(user, true))
 }
 
 // ২. Login Handler
@@ -71,7 +100,7 @@ func (app *application) loginHandler(w http.ResponseWriter, r *http.Request) {
 		"sub": user.ID.String(),
 		"exp": time.Now().Add(72 * time.Hour).Unix(),
 	})
-	
+
 	tokenString, _ := token.SignedString([]byte(os.Getenv("JWT_SECRET")))
 	app.jsonResponse(w, http.StatusOK, map[string]string{"token": tokenString})
 }

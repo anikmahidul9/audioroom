@@ -1,0 +1,7 @@
+DROP INDEX IF EXISTS idx_users_username_lower;
+
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_username_format;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_bio_length;
+
+ALTER TABLE users DROP COLUMN IF EXISTS bio;
+ALTER TABLE users DROP COLUMN IF EXISTS username;

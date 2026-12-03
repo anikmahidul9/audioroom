@@ -11,13 +11,15 @@ import (
 )
 
 type EventMember struct {
-	ID       uuid.UUID `json:"id"`
-	EventID  uuid.UUID `json:"event_id"`
-	UserID   uuid.UUID `json:"user_id"`
-	Name     string    `json:"name"`
-	Role     string    `json:"role"`
-	Status   string    `json:"status"`
-	JoinedAt time.Time `json:"joined_at"`
+	ID        uuid.UUID `json:"id"`
+	EventID   uuid.UUID `json:"event_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Name      string    `json:"name"`
+	Username  string    `json:"username"`
+	AvatarURL string    `json:"avatar_url"`
+	Role      string    `json:"role"`
+	Status    string    `json:"status"`
+	JoinedAt  time.Time `json:"joined_at"`
 }
 
 type EventMemberStore struct {
@@ -49,7 +51,8 @@ func (s *EventMemberStore) UpdateRole(ctx context.Context, eventID, userID uuid.
 
 func (s *EventMemberStore) ListActive(ctx context.Context, eventID uuid.UUID) ([]*EventMember, error) {
 	const query = `
-		SELECT m.id, m.event_id, m.user_id, u.name, m.role, m.status, m.joined_at
+		SELECT m.id, m.event_id, m.user_id, u.name, u.username, COALESCE(u.avatar_url, ''),
+		       m.role, m.status, m.joined_at
 		FROM event_members m
 		JOIN users u ON u.id = m.user_id
 		WHERE m.event_id = $1 AND m.status = 'active'
@@ -70,7 +73,7 @@ func (s *EventMemberStore) ListActive(ctx context.Context, eventID uuid.UUID) ([
 	members := make([]*EventMember, 0)
 	for rows.Next() {
 		m := &EventMember{}
-		err := rows.Scan(&m.ID, &m.EventID, &m.UserID, &m.Name, &m.Role, &m.Status, &m.JoinedAt)
+		err := rows.Scan(&m.ID, &m.EventID, &m.UserID, &m.Name, &m.Username, &m.AvatarURL, &m.Role, &m.Status, &m.JoinedAt)
 		if err != nil {
 			return nil, err
 		}

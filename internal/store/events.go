@@ -92,16 +92,22 @@ func (s *EventStore) ListPublic(ctx context.Context, status string, limit, offse
 }
 
 func (s *EventStore) UpdateStatus(ctx context.Context, id uuid.UUID, status string) error {
-	var query string
+	var (
+		query string
+		args  []any
+	)
 	switch status {
 	case "live":
 		query = `UPDATE events SET status = 'live', started_at = NOW() WHERE id = $1`
+		args = []any{id}
 	case "ended":
 		query = `UPDATE events SET status = 'ended', ended_at = NOW() WHERE id = $1`
+		args = []any{id}
 	default:
 		query = `UPDATE events SET status = $2 WHERE id = $1`
+		args = []any{id, status}
 	}
-	res, err := s.db.ExecContext(ctx, query, id, status)
+	res, err := s.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
